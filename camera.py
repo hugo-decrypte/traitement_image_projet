@@ -18,26 +18,43 @@ def apply_filter(frame,mode):
         frame[:, :, 0] = np.clip(frame[:, :, 0] * 0.7, 0, 255) # -30% Bleu
     return frame
 
+face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_alt.xml')
 def recog_face(frame):
-    face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_alt.xml')
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)
-    for face in faces:
-        x,y, w,h = face
-        frame = cv2.rectangle(frame, (x,y), (x+w, y+h), (255,0,0), 2)
-    return frame, faces
+    return faces
 
+eye_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_eye.xml')
 def recog_eyes(frame):
-    eye_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_eye.xml')
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     eyes = eye_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)
-    for eye in eyes:
-        x,y, w,h = eye
-        frame = cv2.rectangle(frame, (x,y), (x+w, y+h), (0,255,0), 2)
-    return frame, eyes
+    return eyes
 
+def add_image(frame,img,coords):
+    x, y, w, h = coords
 
+    # Chapeau de la largeur du visage, en gardant les proportions
+    new_h = int(img.shape[0] * w / img.shape[1])
+    img = cv2.resize(img, (w, new_h))
 
+    # Position : au-dessus du visage, avec un petit chevauchement
+    x0 = x
+    y0 = y - new_h -100 + new_h // 4
+
+    # Limiter à l'image (évite de sortir de l'écran)
+    x1, x2 = max(x0, 0), min(x0 + w, frame.shape[1])
+    y1, y2 = max(y0, 0), min(y0 + new_h, frame.shape[0])
+    if x1 >= x2 or y1 >= y2:
+        return frame
+
+    img = img[y1 - y0:y2 - y0, x1 - x0:x2 - x0]
+    roi = frame[y1:y2, x1:x2]  # vue sur frame, modifiée sur place
+
+    alpha = img[:, :, 3:4] / 255.0
+    roi[:] = (alpha * img[:, :, :3] + (1 - alpha) * roi).astype(np.uint8)
+    return frame
+
+clown_hat = cv2.imread("clown-hat.png", cv2.IMREAD_UNCHANGED)
 
 # Boucle principale
 while True:
@@ -54,7 +71,9 @@ while True:
 
 
     # frame = recog_eyes(recog_face(frame))
-
+    for face in recog_face(frame):
+        frame = add_image(frame,clown_hat,face)
+    
     frame = apply_filter(frame,2)
 
     # Afficher l'image dans une fenêtre
