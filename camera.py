@@ -1,5 +1,4 @@
 import random
-
 import cv2
 import numpy as np
 import time
@@ -29,10 +28,10 @@ def apply_filter(frame,mode):
     return frame
 
 # Fonctions de détection du visage, des yeux et du haut du corps avec des haarcascades.
-face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_alt.xml')
+face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_alt2.xml')
 def recog_face(frame):
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    return face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)
+    return face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4)
 
 eye_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_eye.xml')
 def recog_eyes(frame):
@@ -97,12 +96,9 @@ def add_moving_image_in_background(frame, img, bg_mask, uppers, coords, filtre=f
     alpha = img[:, :, 3:4] / 255.0
 
     # Si l'image touche un haut de corps détecté, on applique le filtre
-    touche = False
-    for (ux, uy, uw, uh) in uppers:
-        if x1 < ux + uw and x2 > ux and y1 < uy + uh and y2 > uy:
-            touche = True
-            break
-    if touche:
+    visible = img[:, :, 3] > 127
+    personne = bg_mask[y1:y2, x1:x2] <= 127
+    if np.count_nonzero(visible & personne) > 100:
         bgr = cv2.transform(bgr, filtre) # Utilisation du filtre fourni avec cv2.transform pour appliquer le filtre de couleur
 
     # On ne dessine que sur les pixels de fond
@@ -190,7 +186,7 @@ boutons = [] # Liste des tuples bouton de la forme (action, argument si nécessa
 for f in noms_filtres:
     boutons.append(("filtre", f, str(f))) # On ajoute un bouton pour chaque filtre, on prend la première lettre du nom du filtre comme touche
 boutons += [("chapeau", None, "h"), ("nez", None, "p"), ("visages", None, "v"), ("yeux", None, "y"), ("uppers", None, "u"), 
-            ("ajouter", None, "a"), ("vider", None, "c"), ("fond", None, "b"), ("masque", None, "m"), ("photo", None, "f1")]
+            ("ajouter", None, "a"), ("vider", None, "c"), ("fond", None, "b"), ("photo", None, "s")]
 touches = {}
 for action, arg, key in boutons:
     touches[key] = (action, arg) # On stocke les touches dans un dictionnaire
@@ -225,7 +221,7 @@ def libelle(action, arg):
         return "Détection des yeux", etat["yeux"]
     if action == "uppers":
         return "Détection haut du corps", etat["uppers"]
-    noms = {"ajouter": "Ajouter un objet", "vider": "Vider les objets", "fond": "Nouveau fond", "masque": "Sauvegarder masque", "photo" : "Sauvegarder photo"}
+    noms = {"ajouter": "Ajouter un objet", "vider": "Vider les objets", "fond": "Nouveau fond", "photo" : "Sauvegarder photo"}
     return noms[action], None # Les boutons sans toggle recoivent None comme état
 
 
@@ -254,7 +250,7 @@ def dessiner_menu(frame, levee):
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2, cv2.LINE_AA)
 
 # Fonction exécutée quand un bouton est cliquée
-def executer(action, arg, brut,masque, faces, eyes, uppers, frame):
+def executer(action, arg, brut, faces, eyes, uppers, frame):
     global fond
     if action == "filtre":
         etat["filtres"] ^= {arg}
@@ -281,8 +277,6 @@ def executer(action, arg, brut,masque, faces, eyes, uppers, frame):
         balloons.clear()
     elif action == "fond":
         fond = brut
-    elif action == "masque":
-        cv2.imwrite("masque.png", masque) # On sauvegarde le masque du fond dans une image séparée
     elif action == "photo":
         cv2.imwrite("photo.png", frame) # On prend une "photo" : on sauvegarde une image avec tous les traitements appliqués
 
@@ -387,7 +381,7 @@ while True:
     if key != 255 and chr(key) in touches:
         commandes.append(touches[chr(key)])
     for action, arg in commandes:
-        executer(action, arg, brut, masque, faces, eyes, uppers, photo)
+        executer(action, arg, brut, faces, eyes, uppers, photo)
     commandes.clear()
 
 # Libérer la webcam et fermer les fenêtres
